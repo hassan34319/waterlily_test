@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -11,15 +12,17 @@ import {
   type SurveyInput,
   type SurveyValues,
 } from "@/lib/survey";
+import { saveSurvey } from "@/app/actions/survey";
 import { ProgressBar } from "./progress-bar";
 import { QuestionScreen } from "./question-screen";
-import { SurveyComplete } from "./survey-complete";
 
 export function SurveyForm() {
+  const router = useRouter();
   const reduceMotion = useReducedMotion();
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
-  const [submitted, setSubmitted] = useState<SurveyValues | null>(null);
+  const [navigating, setNavigating] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
     register,
@@ -29,7 +32,7 @@ export function SurveyForm() {
     formState: { errors, isSubmitting },
   } = useForm<SurveyInput, unknown, SurveyValues>({
     resolver: zodResolver(surveySchema),
-    defaultValues: { age: "", country: "", conditions: [], coverage: [] },
+    defaultValues: { age: "", dependents: "", conditions: [], coverage: [] },
     mode: "onTouched",
   });
 
@@ -37,10 +40,15 @@ export function SurveyForm() {
   const question = questions[step];
   const isLast = step === total - 1;
 
-  const onSubmit = (data: SurveyValues) => {
-    // Frontend only for now. Swap this for your API call later.
-    console.log("Survey submitted:", data);
-    setSubmitted(data);
+  const onSubmit = async (data: SurveyValues) => {
+    setSubmitError(null);
+    const result = await saveSurvey(data);
+    if (result.ok) {
+      setNavigating(true);
+      router.replace("/results");
+    } else {
+      setSubmitError(result.error);
+    }
   };
 
   const handleNext = async () => {
@@ -61,7 +69,7 @@ export function SurveyForm() {
     setStep((s) => s - 1);
   };
 
-  // Enter advances to the next question instead of submitting the form early.
+  // Enter advances rather than submitting the form early.
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -69,9 +77,7 @@ export function SurveyForm() {
     }
   };
 
-  if (submitted) {
-    return <SurveyComplete data={submitted} />;
-  }
+  const busy = isSubmitting || navigating;
 
   const offset = reduceMotion ? 0 : 40;
   const variants = {
@@ -108,11 +114,17 @@ export function SurveyForm() {
         </AnimatePresence>
       </div>
 
+      {submitError ? (
+        <p role="alert" className="mt-6 text-sm font-medium text-rose-600">
+          {submitError}
+        </p>
+      ) : null}
+
       <div className="mt-10 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={handleBack}
-          disabled={step === 0}
+          disabled={step === 0 || busy}
           className="rounded-full px-5 py-3 text-sm font-medium text-plum-soft transition hover:bg-brand-50 disabled:pointer-events-none disabled:opacity-0"
         >
           Back
@@ -121,10 +133,10 @@ export function SurveyForm() {
         <button
           type="button"
           onClick={handleNext}
-          disabled={isSubmitting}
+          disabled={busy}
           className="rounded-full bg-brand px-8 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-60"
         >
-          {isLast ? "See my results" : "Continue"}
+          {isLast ? (busy ? "Saving..." : "See my results") : "Continue"}
         </button>
       </div>
     </div>

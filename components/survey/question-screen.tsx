@@ -63,9 +63,9 @@ export function QuestionScreen({
             <option value="" disabled>
               Select an option
             </option>
-            {question.selectOptions?.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
+            {question.options?.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
               </option>
             ))}
           </select>
